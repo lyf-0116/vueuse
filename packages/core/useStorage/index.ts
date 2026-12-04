@@ -2,12 +2,25 @@ import type { Awaitable, ConfigurableEventFilter, ConfigurableFlush, RemovableRe
 import type { MaybeRefOrGetter } from 'vue'
 import type { ConfigurableWindow } from '../_configurable'
 import type { StorageLike } from '../ssr-handlers'
+import type { StorageEventLike } from './shared'
 import { tryOnMounted, watchPausable } from '@vueuse/shared'
 import { computed, ref as deepRef, nextTick, shallowRef, toValue, watch } from 'vue'
 import { defaultWindow } from '../_configurable'
 import { getSSRHandler } from '../ssr-handlers'
 import { useEventListener } from '../useEventListener'
 import { guessSerializerType } from './guess'
+import {
+  customStorageEventName,
+  dispatchStorageWriteEvent,
+  nextStorageWriteId,
+  resolveStorageEventAction,
+  resolveStorageValue,
+  resolveStorageWriteAction,
+  shouldWriteStorageDefault,
+} from './shared'
+
+export { customStorageEventName } from './shared'
+export type { StorageEventLike } from './shared'
 
 export interface Serializer<T> {
   read: (raw: string) => T
@@ -52,15 +65,6 @@ export const StorageSerializers: Record<'boolean' | 'object' | 'number' | 'any' 
     read: (v: any) => new Date(v),
     write: (v: any) => v.toISOString(),
   },
-}
-
-export const customStorageEventName = 'vueuse-storage'
-
-export interface StorageEventLike {
-  storageArea: StorageLike | null
-  key: StorageEvent['key']
-  oldValue: StorageEvent['oldValue']
-  newValue: StorageEvent['newValue']
 }
 
 export interface UseStorageOptions<T> extends ConfigurableEventFilter, ConfigurableWindow, ConfigurableFlush {
@@ -159,7 +163,7 @@ export function useStorage<T extends (string | number | boolean | object | null)
 
   if (!storage) {
     try {
-      storage = getSSRHandler('getDefaultStorage', () => defaultWindow?.localStorage)()
+      storage = getSSRHandler('getDefaultStorage', () => window?.localStorage)()
     }
     catch (e) {
       onError(e)
@@ -172,6 +176,8 @@ export function useStorage<T extends (string | number | boolean | object | null)
   const rawInit: T = toValue(defaults)
   const type = guessSerializerType<T>(rawInit)
   const serializer = options.serializer ?? StorageSerializers[type]
+
+  let lastWriteId = 0
 
   const { pause: pauseWatch, resume: resumeWatch } = watchPausable(
     data,
@@ -220,39 +226,21 @@ export function useStorage<T extends (string | number | boolean | object | null)
     update()
   }
 
-  function dispatchWriteEvent(oldValue: string | null, newValue: string | null) {
-    // send custom event to communicate within same page
-    if (window) {
-      const payload = {
-        key: keyComputed.value,
-        oldValue,
-        newValue,
-        storageArea: storage as Storage,
-      }
-      // We also use a CustomEvent since StorageEvent cannot
-      // be constructed with a non-built-in storage area
-      window.dispatchEvent(storage instanceof Storage
-        ? new StorageEvent('storage', payload)
-        : new CustomEvent<StorageEventLike>(customStorageEventName, {
-            detail: payload,
-          }))
-    }
-  }
-
   function write(v: unknown) {
     try {
       const oldValue = storage!.getItem(keyComputed.value)
+      const serialized = v == null ? null : serializer.write(v as any)
+      const action = resolveStorageWriteAction(serialized, oldValue)
 
-      if (v == null) {
-        dispatchWriteEvent(oldValue, null)
+      if (action === 'remove') {
+        lastWriteId = nextStorageWriteId()
+        dispatchStorageWriteEvent(window, storage!, { key: keyComputed.value, oldValue, newValue: null, id: lastWriteId })
         storage!.removeItem(keyComputed.value)
       }
-      else {
-        const serialized = serializer.write(v as any)
-        if (oldValue !== serialized) {
-          storage!.setItem(keyComputed.value, serialized)
-          dispatchWriteEvent(oldValue, serialized)
-        }
+      else if (action === 'set') {
+        storage!.setItem(keyComputed.value, serialized!)
+        lastWriteId = nextStorageWriteId()
+        dispatchStorageWriteEvent(window, storage!, { key: keyComputed.value, oldValue, newValue: serialized, id: lastWriteId })
       }
     }
     catch (e) {
@@ -260,52 +248,47 @@ export function useStorage<T extends (string | number | boolean | object | null)
     }
   }
 
-  function read(event?: StorageEventLike) {
-    const rawValue = event
-      ? event.newValue
-      : storage!.getItem(keyComputed.value)
-
-    if (rawValue == null) {
-      if (writeDefaults && rawInit != null)
-        storage!.setItem(keyComputed.value, serializer.write(rawInit))
-      return rawInit
-    }
-    else if (!event && mergeDefaults) {
-      const value = serializer.read(rawValue)
-      if (typeof mergeDefaults === 'function')
-        return mergeDefaults(value, rawInit)
-      else if (type === 'object' && !Array.isArray(value))
-        return { ...rawInit as any, ...value }
-      return value
-    }
-    else if (typeof rawValue !== 'string') {
-      return rawValue
-    }
-    else {
-      return serializer.read(rawValue)
-    }
-  }
-
   function update(event?: StorageEventLike) {
-    if (event && event.storageArea !== storage)
-      return
+    if (event) {
+      let action
+      try {
+        action = resolveStorageEventAction(event, {
+          storage,
+          key: keyComputed.value,
+          writeId: lastWriteId,
+          serializedData: serializer.write(data.value),
+        })
+      }
+      catch (e) {
+        onError(e)
+        return
+      }
 
-    if (event && event.key == null) {
-      data.value = rawInit
-      return
-    }
+      if (action === 'ignore')
+        return
 
-    if (event && event.key !== keyComputed.value) {
-      return
+      if (action === 'reset') {
+        data.value = rawInit
+        return
+      }
     }
 
     pauseWatch()
 
     try {
-      const serializedData = serializer.write(data.value)
-      if (event === undefined || event?.newValue !== serializedData) {
-        data.value = read(event)
-      }
+      const rawValue = event
+        ? event.newValue
+        : storage!.getItem(keyComputed.value)
+
+      data.value = resolveStorageValue(rawValue, raw => serializer.read(raw), {
+        isEvent: !!event,
+        rawInit,
+        type,
+        mergeDefaults,
+      })
+
+      if (shouldWriteStorageDefault(rawValue, writeDefaults, rawInit))
+        storage!.setItem(keyComputed.value, serializer.write(rawInit))
     }
     catch (e) {
       onError(e)

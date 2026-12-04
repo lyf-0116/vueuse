@@ -239,6 +239,7 @@ export interface StorageEventLike {
   key: StorageEvent['key'];
   oldValue: StorageEvent['oldValue'];
   newValue: StorageEvent['newValue'];
+  id?: number;
 }
 export interface StorageLike {
   getItem: (_: string) => string | null;
@@ -2007,11 +2008,11 @@ export declare function useStorage(_: MaybeRefOrGetter<string>, _: MaybeRefOrGet
 export declare function useStorage(_: MaybeRefOrGetter<string>, _: MaybeRefOrGetter<number>, _?: StorageLike, _?: UseStorageOptions<number>): RemovableRef<number>;
 export declare function useStorage<T>(_: MaybeRefOrGetter<string>, _: MaybeRefOrGetter<T>, _?: StorageLike, _?: UseStorageOptions<T>): RemovableRef<T>;
 export declare function useStorage<T = unknown>(_: MaybeRefOrGetter<string>, _: MaybeRefOrGetter<null>, _?: StorageLike, _?: UseStorageOptions<T>): RemovableRef<T>;
-export declare function useStorageAsync(_: string, _: MaybeRefOrGetter<string>, _?: StorageLikeAsync, _?: UseStorageAsyncOptions<string>): RemovableRef<string> & Promise<RemovableRef<string>>;
-export declare function useStorageAsync(_: string, _: MaybeRefOrGetter<boolean>, _?: StorageLikeAsync, _?: UseStorageAsyncOptions<boolean>): RemovableRef<boolean> & Promise<RemovableRef<boolean>>;
-export declare function useStorageAsync(_: string, _: MaybeRefOrGetter<number>, _?: StorageLikeAsync, _?: UseStorageAsyncOptions<number>): RemovableRef<number> & Promise<RemovableRef<number>>;
-export declare function useStorageAsync<T>(_: string, _: MaybeRefOrGetter<T>, _?: StorageLikeAsync, _?: UseStorageAsyncOptions<T>): RemovableRef<T> & Promise<RemovableRef<T>>;
-export declare function useStorageAsync<T = unknown>(_: string, _: MaybeRefOrGetter<null>, _?: StorageLikeAsync, _?: UseStorageAsyncOptions<T>): RemovableRef<T> & Promise<RemovableRef<T>>;
+export declare function useStorageAsync(_: MaybeRefOrGetter<string>, _: MaybeRefOrGetter<string>, _?: StorageLikeAsync, _?: UseStorageAsyncOptions<string>): RemovableRef<string> & Promise<RemovableRef<string>>;
+export declare function useStorageAsync(_: MaybeRefOrGetter<string>, _: MaybeRefOrGetter<boolean>, _?: StorageLikeAsync, _?: UseStorageAsyncOptions<boolean>): RemovableRef<boolean> & Promise<RemovableRef<boolean>>;
+export declare function useStorageAsync(_: MaybeRefOrGetter<string>, _: MaybeRefOrGetter<number>, _?: StorageLikeAsync, _?: UseStorageAsyncOptions<number>): RemovableRef<number> & Promise<RemovableRef<number>>;
+export declare function useStorageAsync<T>(_: MaybeRefOrGetter<string>, _: MaybeRefOrGetter<T>, _?: StorageLikeAsync, _?: UseStorageAsyncOptions<T>): RemovableRef<T> & Promise<RemovableRef<T>>;
+export declare function useStorageAsync<T = unknown>(_: MaybeRefOrGetter<string>, _: MaybeRefOrGetter<null>, _?: StorageLikeAsync, _?: UseStorageAsyncOptions<T>): RemovableRef<T> & Promise<RemovableRef<T>>;
 export declare function useStyleTag(_: MaybeRef<string>, _?: UseStyleTagOptions): UseStyleTagReturn;
 export declare function useSupported(_: () => unknown): UseSupportedReturn;
 export declare function useSwipe(_: MaybeRefOrGetter<EventTarget | null | undefined>, _?: UseSwipeOptions): UseSwipeReturn;

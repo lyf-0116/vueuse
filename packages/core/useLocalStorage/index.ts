@@ -1,7 +1,6 @@
 import type { RemovableRef } from '@vueuse/shared'
 import type { MaybeRefOrGetter } from 'vue'
 import type { UseStorageOptions } from '../useStorage'
-import { defaultWindow } from '../_configurable'
 import { useStorage } from '../useStorage'
 
 export function useLocalStorage(key: MaybeRefOrGetter<string>, initialValue: MaybeRefOrGetter<string>, options?: UseStorageOptions<string>): RemovableRef<string>
@@ -23,6 +22,6 @@ export function useLocalStorage<T extends(string | number | boolean | object | n
   initialValue: MaybeRefOrGetter<T>,
   options: UseStorageOptions<T> = {},
 ): RemovableRef<any> {
-  const { window = defaultWindow } = options
-  return useStorage(key, initialValue, window?.localStorage, options)
+  // Let `useStorage` resolve the default storage, so the SSR handler is respected
+  return useStorage(key, initialValue, undefined, options)
 }
