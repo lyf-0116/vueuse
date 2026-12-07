@@ -208,6 +208,51 @@ describe('useIntersectionObserver', () => {
         expect(callbackMock.mock.calls[0][0][0].isIntersecting).toBe(true)
       })
     })
+
+    it('recreates the observer when a reactive threshold changes', async () => {
+      const callbackMock = vi.fn()
+      const threshold = shallowRef(0.25)
+
+      const Component = defineComponent({
+        template: `
+          <div class="spacer" style="height: calc(100vh + 50px);"></div>
+          <div ref="target-node" style="height: 100px;">Target Node</div>
+        `,
+        setup() {
+          const targetNodeRef = useTemplateRef<HTMLElement>('target-node')
+
+          useIntersectionObserver(
+            targetNodeRef,
+            callbackMock,
+            { threshold },
+          )
+        },
+      })
+
+      await page.render(Component)
+
+      await vi.waitFor(() => {
+        expect(callbackMock).toHaveBeenCalledTimes(1)
+        expect(callbackMock.mock.calls[0][0][0].isIntersecting).toBe(false)
+      })
+      callbackMock.mockClear()
+
+      // Show half of the 100px target.
+      window.scrollTo(0, 100)
+
+      await vi.waitFor(() => {
+        expect(callbackMock).toHaveBeenCalledTimes(1)
+        expect(callbackMock.mock.calls[0][0][0].intersectionRatio).toBeCloseTo(0.5)
+      })
+      callbackMock.mockClear()
+
+      threshold.value = 0.75
+
+      await vi.waitFor(() => {
+        expect(callbackMock).toHaveBeenCalledTimes(1)
+        expect(callbackMock.mock.calls[0][0][0].intersectionRatio).toBeCloseTo(0.5)
+      })
+    })
   })
 
   it('target is reactive', async () => {

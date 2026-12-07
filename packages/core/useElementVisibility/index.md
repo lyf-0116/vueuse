@@ -46,7 +46,10 @@ const targetIsVisible = useElementVisibility(target, {
 
 ### threshold
 
-If you want to control the percentage of the visibility required to update the value, you can use the `threshold` option (See [MDN IntersectionObserver/threshold](https://developer.mozilla.org/en-US/docs/Web/API/IntersectionObserver/IntersectionObserver#threshold)).
+If you want to control the percentage of visibility required to update the value, you can use the `threshold` option (See [MDN IntersectionObserver/threshold](https://developer.mozilla.org/en-US/docs/Web/API/IntersectionObserver/IntersectionObserver#threshold)).
+The option can be a number, an array of numbers, or a ref/getter resolving to either.
+Changing the resolved threshold recreates the observer so the new value takes effect immediately.
+For an array, the smallest value is used as the required visibility percentage.
 
 ```ts
 const targetIsVisible = useElementVisibility(target, {

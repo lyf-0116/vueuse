@@ -1,13 +1,19 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { shallowRef, watch } from 'vue'
 import { useElementVisibility } from './index'
 
 vi.mock('../useIntersectionObserver', () => ({
   useIntersectionObserver: vi.fn((_target) => {
+    const isActive = { value: true }
     return {
       isSupported: { value: true },
-      isActive: { value: true },
-      pause: vi.fn(),
-      resume: vi.fn(),
+      isActive,
+      pause: vi.fn(() => {
+        isActive.value = false
+      }),
+      resume: vi.fn(() => {
+        isActive.value = true
+      }),
       stop: vi.fn(),
     }
   }),
@@ -137,6 +143,102 @@ describe('useElementVisibility', () => {
       )
 
       expect(isVisible.value).toBe(false)
+    })
+
+    it('only marks the element visible after the configured intersection ratio is reached', () => {
+      const isVisible = useElementVisibility(el, { threshold: 0.5 })
+      const callback = vi.mocked(useIntersectionObserver).mock.lastCall?.[1]
+      const callMockCallback = (isIntersecting: boolean, intersectionRatio: number, time: number) => {
+        callback?.([{ isIntersecting, intersectionRatio, time } as IntersectionObserverEntry], {} as IntersectionObserver)
+      }
+
+      expect(isVisible.value).toBe(false)
+
+      // A corner is visible, but not enough of the element to count as visible.
+      callMockCallback(true, 0.1, 1)
+      expect(isVisible.value).toBe(false)
+
+      // Reaching the threshold marks it visible.
+      callMockCallback(true, 0.5, 2)
+      expect(isVisible.value).toBe(true)
+
+      // Dropping below the threshold marks it invisible again.
+      callMockCallback(true, 0.2, 3)
+      expect(isVisible.value).toBe(false)
+
+      // Leaving the viewport also marks it invisible.
+      callMockCallback(false, 0, 4)
+      expect(isVisible.value).toBe(false)
+    })
+
+    it('uses the latest resolved threshold when the threshold is reactive', () => {
+      const threshold = shallowRef(0.5)
+      const isVisible = useElementVisibility(el, { threshold })
+      const callback = vi.mocked(useIntersectionObserver).mock.lastCall?.[1]
+      const callMockCallback = (intersectionRatio: number, time: number) => {
+        callback?.([{ isIntersecting: true, intersectionRatio, time } as IntersectionObserverEntry], {} as IntersectionObserver)
+      }
+
+      callMockCallback(0.6, 1)
+      expect(isVisible.value).toBe(true)
+
+      threshold.value = 1
+      callMockCallback(0.6, 2)
+      expect(isVisible.value).toBe(false)
+
+      threshold.value = 0.5
+      callMockCallback(0.6, 3)
+      expect(isVisible.value).toBe(true)
+    })
+
+    it('ignores stale callbacks whose entries are older than the last applied state', () => {
+      const isVisible = useElementVisibility(el, { threshold: 1 })
+      const callback = vi.mocked(useIntersectionObserver).mock.lastCall?.[1]
+      const callMockCallback = (isIntersecting: boolean, intersectionRatio: number, time: number) => {
+        callback?.([{ isIntersecting, intersectionRatio, time } as IntersectionObserverEntry], {} as IntersectionObserver)
+      }
+
+      callMockCallback(true, 1, 2)
+      expect(isVisible.value).toBe(true)
+
+      callMockCallback(false, 0, 1)
+      expect(isVisible.value).toBe(true)
+    })
+
+    it('applies all entries in a batch so fast scrolling does not skip visibility changes', () => {
+      const isVisible = useElementVisibility(el, { threshold: 1 })
+      const seen: boolean[] = []
+      watch(isVisible, value => seen.push(value), { flush: 'sync' })
+
+      const callback = vi.mocked(useIntersectionObserver).mock.lastCall?.[1]
+      callback?.([
+        { isIntersecting: false, intersectionRatio: 0, time: 2 },
+        { isIntersecting: true, intersectionRatio: 1, time: 1 },
+      ] as IntersectionObserverEntry[], {} as IntersectionObserver)
+
+      expect(seen).toEqual([true, false])
+      expect(isVisible.value).toBe(false)
+    })
+
+    it('does not apply entries while the observer is paused', () => {
+      const visibilityState = useElementVisibility(el, { controls: true, threshold: 1 })
+      const callback = vi.mocked(useIntersectionObserver).mock.lastCall?.[1]
+      const callMockCallback = (isIntersecting: boolean, intersectionRatio: number, time: number) => {
+        callback?.([{ isIntersecting, intersectionRatio, time } as IntersectionObserverEntry], {} as IntersectionObserver)
+      }
+
+      callMockCallback(true, 1, 1)
+      expect(visibilityState.isVisible.value).toBe(true)
+
+      visibilityState.pause()
+      expect(visibilityState.isActive.value).toBe(false)
+      callMockCallback(false, 0, 2)
+      expect(visibilityState.isVisible.value).toBe(true)
+
+      visibilityState.resume()
+      expect(visibilityState.isActive.value).toBe(true)
+      callMockCallback(false, 0, 3)
+      expect(visibilityState.isVisible.value).toBe(false)
     })
 
     it('passes the given window to useIntersectionObserver', () => {

@@ -35,6 +35,10 @@ const { stop } = useIntersectionObserver(
 
 `useIntersectionObserver` returns controls for the underlying observer:
 
+`threshold` can be a number, an array of numbers, or a ref/getter resolving to either.
+The observer is recreated when the resolved value changes, so thresholds that follow
+responsive breakpoints stay in sync.
+
 | State         | Type                   | Description                                                                           |
 | ------------- | ---------------------- | ------------------------------------------------------------------------------------- |
 | `isSupported` | `ComputedRef<boolean>` | Whether the `IntersectionObserver` API is available.                                  |

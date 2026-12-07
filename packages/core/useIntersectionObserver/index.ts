@@ -31,7 +31,7 @@ export interface UseIntersectionObserverOptions extends ConfigurableWindow {
    * Either a single number or an array of numbers between 0.0 and 1.
    * @default 0
    */
-  threshold?: number | number[]
+  threshold?: MaybeRefOrGetter<number | number[]>
 }
 
 export interface UseIntersectionObserverReturn extends Supportable, Pausable {
@@ -70,8 +70,8 @@ export function useIntersectionObserver(
 
   const stopWatch = isSupported.value
     ? watch(
-        () => [targets.value, unrefElement(root as MaybeComputedElementRef), toValue(rootMargin), isActive.value] as const,
-        ([targets, root, rootMargin]) => {
+        () => [targets.value, unrefElement(root as MaybeComputedElementRef), toValue(rootMargin), toValue(threshold), isActive.value] as const,
+        ([targets, root, rootMargin, threshold]) => {
           cleanup()
           if (!isActive.value)
             return

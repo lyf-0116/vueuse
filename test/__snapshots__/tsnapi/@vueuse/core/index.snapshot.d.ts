@@ -810,7 +810,7 @@ export interface UseIntersectionObserverOptions extends ConfigurableWindow {
   immediate?: boolean;
   root?: MaybeComputedElementRef | Document;
   rootMargin?: MaybeRefOrGetter<string>;
-  threshold?: number | number[];
+  threshold?: MaybeRefOrGetter<number | number[]>;
 }
 export interface UseIntersectionObserverReturn extends Supportable, Pausable {
   stop: () => void;

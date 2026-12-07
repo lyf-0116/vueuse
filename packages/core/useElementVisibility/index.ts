@@ -3,7 +3,7 @@ import type { ConfigurableWindow } from '../_configurable'
 import type { MaybeComputedElementRef } from '../unrefElement'
 import type { UseIntersectionObserverOptions, UseIntersectionObserverReturn } from '../useIntersectionObserver'
 import { watchOnce } from '@vueuse/shared'
-import { shallowRef } from 'vue'
+import { shallowRef, toValue } from 'vue'
 import { defaultWindow } from '../_configurable'
 import { useIntersectionObserver } from '../useIntersectionObserver'
 
@@ -41,6 +41,20 @@ export interface UseElementVisibilityReturnWithControls extends UseIntersectionO
   isVisible: ShallowRef<boolean>
 }
 
+function resolveThreshold(threshold: number | number[] | null | undefined): number {
+  if (Array.isArray(threshold))
+    return threshold.length ? Math.min(...threshold) : 0
+  return threshold ?? 0
+}
+
+function isEntryVisible(entry: IntersectionObserverEntry, threshold: number | number[] | null | undefined): boolean {
+  if (!entry.isIntersecting)
+    return false
+
+  const thresholdValue = resolveThreshold(threshold)
+  return thresholdValue <= 0 || entry.intersectionRatio >= thresholdValue
+}
+
 /**
  * Tracks the visibility of an element within the viewport.
  *
@@ -68,25 +82,26 @@ export function useElementVisibility(
   } = options
   const isVisible = shallowRef(initialValue)
 
+  let latestEntryTime = 0
+
   const observerController = useIntersectionObserver(
     element,
     (intersectionObserverEntries) => {
-      let isIntersecting = isVisible.value
+      if (!observerController.isActive.value)
+        return
 
-      // Get the latest value of isIntersecting based on the entry time
-      let latestTime = 0
-      for (const entry of intersectionObserverEntries) {
-        if (entry.time >= latestTime) {
-          latestTime = entry.time
-          isIntersecting = entry.isIntersecting
-        }
-      }
-      isVisible.value = isIntersecting
+      // Apply every entry in chronological order so a target that enters and
+      // leaves within one batch still emits its visible state.
+      const entries = intersectionObserverEntries
+        .map(entry => ({ entry, time: entry.time ?? 0 }))
+        .sort((a, b) => a.time - b.time)
 
-      if (once) {
-        watchOnce(isVisible, () => {
-          observerController.stop()
-        })
+      for (const { entry, time } of entries) {
+        if (time < latestEntryTime)
+          continue
+
+        latestEntryTime = time
+        isVisible.value = isEntryVisible(entry, toValue(threshold))
       }
     },
     {
@@ -96,6 +111,9 @@ export function useElementVisibility(
       rootMargin,
     },
   )
+
+  if (once)
+    watchOnce(isVisible, () => observerController.stop())
 
   return options.controls
     ? { ...observerController, isVisible }
